@@ -1,0 +1,19 @@
+<section class="card now">
+  <h3>Happening now <small id="now-clock"></small></h3>
+  <div id="now-list">
+  {% for campus in ('Mumbai', 'Chennai') %}
+    <h4 class="campus-h" style="color:var(--{{ campus|lower }})">{{ campus }} campus</h4>
+    {% set items = now_classes | selectattr('campus', 'equalto', campus) | list %}
+    {% if items %}
+      <ul>
+      {% for c in items %}
+        <li style="border-left-color:var(--{{ campus|lower }})">
+          <b>{{ c.code }}</b> {{ c.course_name }}<br>
+          <span class="muted">Room {{ c.room_name }}{% if c.building %}, {{ c.building }}{% endif %} · {{ c.start[11:] }}–{{ c.end[11:] }} · {{ c.faculty_name }}</span>
+        </li>
+      {% endfor %}
+      </ul>
+    {% else %}<p class="muted">No classes in session.</p>{% endif %}
+  {% endfor %}
+  </div>
+</section>

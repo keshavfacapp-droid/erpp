@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="dash-layout">
+  <section class="card">
+    <h2>Import data from CSV or Excel</h2>
+    <form method="post" enctype="multipart/form-data" class="stack">
+      <label>What are you importing?
+        <select name="kind">
+          {% for k in templates %}<option value="{{ k }}" {% if result and result.kind == k %}selected{% endif %}>{{ k.replace('_', ' ').title() }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>File (.csv, .xlsx, .xls) <input type="file" name="file" accept=".csv,.xlsx,.xls,.xlsm" required></label>
+      <button class="btn">Upload &amp; import</button>
+    </form>
+    {% if result and result.errors %}
+      <h3>Rows that were skipped</h3>
+      <table class="tbl"><thead><tr><th>Row</th><th>Problem</th></tr></thead><tbody>
+        {% for e in result.errors %}<tr><td>{{ e.row }}</td><td>{{ e.error }}</td></tr>{% endfor %}
+      </tbody></table>
+    {% endif %}
+    <p class="muted small">Recommended order for a fresh setup: users → rooms → courses → timetable → academic calendar / holidays.
+      Re-importing the same users, rooms, courses or calendar entries updates them instead of duplicating.</p>
+  </section>
+  <aside>
+    <section class="card">
+      <h3>Column templates</h3>
+      <table class="tbl">
+        {% for k, (req, opt, help) in templates.items() %}
+        <tr><td><b>{{ k.replace('_', ' ').title() }}</b><br>
+          <code>{{ (req + opt) | join(', ') }}</code><br>
+          <span class="muted small">Required: {{ req | join(', ') }}. {{ help }}</span><br>
+          <a class="small" href="{{ url_for('erp.import_template', kind=k) }}">Download template</a></td></tr>
+        {% endfor %}
+      </table>
+    </section>
+  </aside>
+</div>
+{% endblock %}

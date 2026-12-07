@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="dash-layout">
+  <section class="card cal-card">
+    <div class="cal-head">
+      <h2>Academic calendar &amp; holidays</h2>
+      <div class="filters">
+        <label><input type="checkbox" class="campus-filter" value="Mumbai" checked> Mumbai</label>
+        <label><input type="checkbox" class="campus-filter" value="Chennai" checked> Chennai</label>
+        <label><input type="checkbox" class="include-filter" value="academic" checked> Academic &amp; exams</label>
+        <label><input type="checkbox" class="include-filter" value="holidays" checked> Holidays</label>
+      </div>
+    </div>
+    {% include "_legend.html" %}
+    <div id="calendar"></div>
+  </section>
+  <aside>
+    {% if user.role in ('hod', 'admin') %}
+    <section class="card">
+      <h3>Add entry</h3>
+      <form id="cal-event-form" class="stack">
+        <label>Title <input name="title" required></label>
+        <label>Type <select name="type"><option value="academic">Academic</option><option value="exam">Exam</option><option value="holiday">Holiday</option></select></label>
+        <div class="row">
+          <label>From <input type="date" name="start_date" required></label>
+          <label>To <input type="date" name="end_date"></label>
+        </div>
+        <label>Campus <select name="campus"><option>All</option><option>Mumbai</option><option>Chennai</option></select></label>
+        <label>Description <input name="description"></label>
+        <button class="btn small">Add</button>
+        <p class="muted small">Or <a href="{{ url_for('erp.import_page') }}">upload a CSV / Excel file</a>.</p>
+      </form>
+    </section>
+    {% endif %}
+    <section class="card">
+      <h3>All entries</h3>
+      <table class="tbl">
+        <thead><tr><th>Date</th><th>Title</th><th>Campus</th>{% if user.role in ('hod','admin') %}<th></th>{% endif %}</tr></thead>
+        <tbody>
+        {% for e in events %}
+          <tr>
+            <td class="nowrap">{{ e.start_date }}{% if e.end_date != e.start_date %} → {{ e.end_date }}{% endif %}</td>
+            <td><span class="pill {{ e.type }}">{{ e.type }}</span> {{ e.title }}</td>
+            <td>{{ e.campus }}</td>
+            {% if user.role in ('hod','admin') %}<td><button class="btn tiny ghost" onclick="ERP.deleteCalEvent({{ e.id }})">✕</button></td>{% endif %}
+          </tr>
+        {% else %}<tr><td colspan="4" class="muted">No entries yet.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  ERPCal.mount({ el: 'calendar', feed: '/api/events', initialView: 'dayGridMonth', editable: false,
+                 views: 'dayGridMonth,listYear', forceInclude: ['academic', 'holidays'] });
+</script>
+{% endblock %}

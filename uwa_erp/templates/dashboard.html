@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="dash-layout">
+  <section class="card cal-card">
+    <div class="cal-head">
+      <h2>Timetable</h2>
+      <div class="filters">
+        <label><input type="checkbox" class="campus-filter" value="Mumbai" checked> Mumbai</label>
+        <label><input type="checkbox" class="campus-filter" value="Chennai" checked> Chennai</label>
+        <label><input type="checkbox" class="include-filter" value="classes" checked> Classes</label>
+        <label><input type="checkbox" class="include-filter" value="academic" checked> Academic</label>
+        <label><input type="checkbox" class="include-filter" value="holidays" checked> Holidays</label>
+        {% if user.role == 'faculty' %}<label><input type="checkbox" id="mine-filter"> Only my classes</label>{% endif %}
+      </div>
+    </div>
+    {% include "_legend.html" %}
+    {% if user.role in ('hod', 'admin') %}
+      <p class="hint">Hover over any date / time slot to see which faculty members are free. Drag a class to reschedule it.</p>
+    {% elif user.role == 'faculty' %}
+      <p class="hint">Select an empty slot to schedule a class. Drag or click your own classes to reschedule.</p>
+    {% elif user.role == 'coordinator' %}
+      <p class="hint">Select an empty slot to request time from a faculty member.</p>
+    {% endif %}
+    <div id="calendar"></div>
+  </section>
+
+  <aside>
+    {% if user.role in ('faculty', 'hod', 'admin') %}
+    <section class="card">
+      <h3>Actions</h3>
+      <button class="btn" onclick="ERPCal.openSchedule()">+ Schedule a class</button>
+      {% if pending_requests %}<p><a href="{{ url_for('erp.requests_page') }}">{{ pending_requests }} pending club request(s) →</a></p>{% endif %}
+    </section>
+    {% endif %}
+
+    {% if user.role in ('hod', 'admin', 'coordinator') %}
+    <section class="card">
+      <h3>Who's free?</h3>
+      <form id="free-form" class="stack">
+        <label>From <input type="datetime-local" name="start" required></label>
+        <label>To <input type="datetime-local" name="end" required></label>
+        <label>Campus <select name="campus"><option value="">Both</option><option>Mumbai</option><option>Chennai</option></select></label>
+        <button class="btn small" type="submit">Check availability</button>
+      </form>
+      <div id="free-result"></div>
+    </section>
+    {% endif %}
+
+    {% include "_now.html" %}
+  </aside>
+</div>
+
+<!-- Hover tooltip for HoD -->
+<div id="free-tip" class="free-tip hidden"></div>
+
+<!-- Schedule / reschedule dialog -->
+<dialog id="session-dlg">
+  <form id="session-form" method="dialog" class="stack">
+    <h3 id="session-dlg-title">Schedule a class</h3>
+    <input type="hidden" name="session_id">
+    <label class="new-only">Course <select name="course_id" required></select></label>
+    <label>Campus <select name="campus" id="campus-select"><option>Mumbai</option><option>Chennai</option></select></label>
+    <label>Room <select name="room_id" required></select></label>
+    <div class="row">
+      <label>Date <input type="date" name="date" required></label>
+      <label>Start <input type="time" name="start_time" required step="300"></label>
+      <label>End <input type="time" name="end_time" required step="300"></label>
+    </div>
+    <label class="new-only">Repeat weekly for <input type="number" name="repeat_weeks" min="1" max="52" value="1"> week(s)</label>
+    <label class="edit-only">Reason (sent in notification) <input name="reason" placeholder="e.g. Faculty travel"></label>
+    <label class="new-only">Notes <input name="notes"></label>
+    <p class="error" id="session-error"></p>
+    <div class="row end">
+      <button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Close</button>
+      <button type="button" class="btn danger edit-only" id="cancel-class-btn">Cancel class</button>
+      <button type="submit" class="btn" id="session-submit">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Coordinator request dialog -->
+<dialog id="request-dlg">
+  <form id="request-form" method="dialog" class="stack">
+    <h3>Request faculty time</h3>
+    <label>Club <input name="club_name" required placeholder="e.g. Robotics Club"></label>
+    <label>Faculty <select name="faculty_id" required></select></label>
+    <div class="row">
+      <label>From <input type="datetime-local" name="start" required></label>
+      <label>To <input type="datetime-local" name="end" required></label>
+    </div>
+    <label>Purpose <textarea name="purpose" required rows="3"></textarea></label>
+    <p class="error" id="request-error"></p>
+    <div class="row end">
+      <button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Close</button>
+      <button class="btn" type="submit">Send request</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Read-only details -->
+<dialog id="detail-dlg">
+  <div class="stack"><div id="detail-body"></div>
+  <div class="row end"><button class="btn ghost" onclick="this.closest('dialog').close()">Close</button></div></div>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script>
+  ERPCal.mount({ el: 'calendar', feed: '/api/events', initialView: 'timeGridWeek', editable: true,
+                 hoverFree: {{ 'true' if user.role in ('hod', 'admin') else 'false' }} });
+  ERPCal.refreshNow(60000);
+</script>
+{% endblock %}

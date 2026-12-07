@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}UWA India Campus ERP{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='vendor/fullcalendar-6.1.15.min.js') }}"></script>
+  <style>
+    :root { --mumbai: {{ campus_colors.Mumbai }}; --chennai: {{ campus_colors.Chennai }};
+            --holiday: {{ event_colors.holiday }}; --academic: {{ event_colors.academic }};
+            --exam: {{ event_colors.exam }}; --request: {{ event_colors.request }}; }
+  </style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="{{ url_for('erp.index') }}">UWA India <span>Campus ERP</span></a>
+  {% if user %}
+  <nav>
+    <a href="{{ url_for('erp.dashboard') }}">Timetable</a>
+    <a href="{{ url_for('erp.academic_calendar') }}">Academic &amp; Holidays</a>
+    <a href="{{ url_for('erp.requests_page') }}">{% if user.role == 'coordinator' %}Request Faculty Time{% else %}Club Requests{% endif %}</a>
+    {% if user.role in ('admin', 'hod') %}<a href="{{ url_for('erp.import_page') }}">Import CSV / Excel</a>{% endif %}
+  </nav>
+  <div class="who">
+    <div class="bell" id="bell" title="Notifications">
+      🔔<span class="badge {% if not unread_count %}hidden{% endif %}" id="bell-count">{{ unread_count }}</span>
+      <div class="bell-menu hidden" id="bell-menu"></div>
+    </div>
+    <span>{{ user.name }} · <em>{{ role_labels[user.role] }}</em>{% if user.campus != 'All' %} · {{ user.campus }}{% endif %}</span>
+    <a class="btn small ghost" href="{{ url_for('erp.logout') }}">Log out</a>
+  </div>
+  {% endif %}
+</header>
+<main>
+  {% with msgs = get_flashed_messages(with_categories=true) %}
+    {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+<div id="toast" class="toast hidden"></div>
+<script>window.ERP = { user: {{ (user or {}) | tojson }} };</script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

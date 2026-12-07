@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="dash-layout">
+  <section class="card">
+    <div class="cal-head"><h2>Notifications</h2>
+      <button class="btn small ghost" onclick="ERP.markAllRead().then(() => location.reload())">Mark all read</button></div>
+    <ul class="notes">
+    {% for n in notes %}
+      <li class="{{ 'unread' if not n.is_read }}">
+        <b>{{ n.title }}</b> <span class="muted small">{{ n.created_at|nice_ts }}</span>
+        {% if n.body %}<div>{{ n.body }}</div>{% endif %}
+        {% if n.link %}<a class="small" href="{{ n.link }}">Open →</a>{% endif %}
+      </li>
+    {% else %}<li class="muted">Nothing yet.</li>{% endfor %}
+    </ul>
+  </section>
+  <aside>
+    <section class="card">
+      <h3>Send a reminder / notification</h3>
+      <form id="reminder-form" class="stack">
+        <label>Title <input name="title" required></label>
+        <label>Message <textarea name="body" rows="3"></textarea></label>
+        <label>Send at <input type="datetime-local" name="remind_at"> <span class="muted small">(blank = now)</span></label>
+        <label>Recipients
+          <select name="target_type" id="target-type">
+            <option value="self">Just me</option>
+            {% if user.role != 'coordinator' %}<option value="user">A specific person</option>{% endif %}
+            {% if user.role in ('hod', 'admin') %}
+              <option value="role">Everyone with role…</option>
+              <option value="campus">Everyone at campus…</option>
+              <option value="all">Everyone</option>
+            {% endif %}
+          </select>
+        </label>
+        <label class="target hidden" data-for="user">Person
+          <select name="target_value_user">{% for u in users %}<option value="{{ u.id }}">{{ u.name }} ({{ role_labels[u.role] }})</option>{% endfor %}</select></label>
+        <label class="target hidden" data-for="role">Role
+          <select name="target_value_role"><option value="faculty">Faculty</option><option value="coordinator">Club coordinators</option><option value="hod">HoD Academic</option></select></label>
+        <label class="target hidden" data-for="campus">Campus
+          <select name="target_value_campus"><option>Mumbai</option><option>Chennai</option></select></label>
+        <button class="btn">Schedule</button>
+        <p class="muted small">Faculty also get an automatic reminder 30 minutes before each class.</p>
+      </form>
+    </section>
+    <section class="card">
+      <h3>My scheduled reminders</h3>
+      <ul class="notes compact">
+      {% for r in reminders %}
+        <li><b>{{ r.title }}</b> <span class="muted small">{{ r.remind_at|nice_ts }} → {{ r.target_type }}{% if r.target_value %}: {{ r.target_value }}{% endif %}</span>
+          <span class="pill {{ 'approved' if r.sent else 'pending' }}">{{ 'sent' if r.sent else 'scheduled' }}</span></li>
+      {% else %}<li class="muted">None.</li>{% endfor %}
+      </ul>
+    </section>
+  </aside>
+</div>
+{% endblock %}

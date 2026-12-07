@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="dash-layout">
+  <section class="card">
+    <h2>{% if user.role == 'coordinator' %}My requests{% elif user.role == 'faculty' %}Requests for my time{% else %}All club requests{% endif %}</h2>
+    <table class="tbl">
+      <thead><tr><th>When</th><th>Club</th><th>Faculty</th><th>Coordinator</th><th>Purpose</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for r in reqs %}
+        <tr>
+          <td class="nowrap">{{ r.start|nice_ts }}–{{ r.end[11:] }}</td>
+          <td>{{ r.club_name }}</td>
+          <td>{{ r.faculty_name }} <span class="muted small">{{ r.faculty_campus }}</span></td>
+          <td>{{ r.coordinator_name }}</td>
+          <td>{{ r.purpose }}{% if r.response_note %}<br><em class="muted">Reply: {{ r.response_note }}</em>{% endif %}</td>
+          <td><span class="pill {{ r.status }}">{{ r.status }}</span></td>
+          <td class="nowrap">
+            {% if r.status == 'pending' and (user.role in ('hod','admin') or (user.role == 'faculty' and r.faculty_id == user.id)) %}
+              <button class="btn tiny" onclick="ERP.respond({{ r.id }}, 'approve')">Approve</button>
+              <button class="btn tiny danger" onclick="ERP.respond({{ r.id }}, 'decline')">Decline</button>
+            {% elif r.status == 'pending' and user.role == 'coordinator' %}
+              <button class="btn tiny ghost" onclick="ERP.withdraw({{ r.id }})">Withdraw</button>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}<tr><td colspan="7" class="muted">No requests yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% if user.role == 'coordinator' %}
+  <aside>
+    <section class="card">
+      <h3>New request</h3>
+      <form id="request-page-form" class="stack">
+        <label>Club <input name="club_name" required placeholder="e.g. Robotics Club"></label>
+        <label>Faculty
+          <select name="faculty_id" required>
+            {% for f in faculty %}<option value="{{ f.id }}">{{ f.name }} — {{ f.campus }}{% if f.department %}, {{ f.department }}{% endif %}</option>{% endfor %}
+          </select>
+        </label>
+        <div class="row">
+          <label>From <input type="datetime-local" name="start" required></label>
+          <label>To <input type="datetime-local" name="end" required></label>
+        </div>
+        <button type="button" class="btn small ghost" id="check-free-btn">Is this faculty free then?</button>
+        <p id="check-free-result" class="small"></p>
+        <label>Purpose <textarea name="purpose" rows="3" required></textarea></label>
+        <button class="btn">Send request</button>
+      </form>
+    </section>
+  </aside>
+  {% endif %}
+</div>
+{% endblock %}

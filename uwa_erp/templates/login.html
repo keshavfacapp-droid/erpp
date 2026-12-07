@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Sign in · UWA India Campus ERP{% endblock %}
+{% block content %}
+<div class="login-layout">
+  <section class="card cal-card">
+    <div class="cal-head">
+      <h2>Live campus timetable</h2>
+      <div class="filters">
+        <label><input type="checkbox" class="campus-filter" value="Mumbai" checked> Mumbai</label>
+        <label><input type="checkbox" class="campus-filter" value="Chennai" checked> Chennai</label>
+      </div>
+    </div>
+    {% include "_legend.html" %}
+    <div id="calendar"></div>
+  </section>
+  <aside>
+    <section class="card login-box">
+      <h2>Sign in</h2>
+      <form method="post">
+        <label>Username <input name="username" autocomplete="username" required autofocus></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="btn" type="submit">Sign in</button>
+      </form>
+      <p class="muted small">Faculty, HoD Academic, club coordinators and administrators sign in here.</p>
+    </section>
+    {% include "_now.html" %}
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  ERPCal.mount({ el: 'calendar', feed: '/api/public/events', initialView: 'timeGridDay', editable: false });
+  ERPCal.refreshNow(60000);
+</script>
+{% endblock %}
