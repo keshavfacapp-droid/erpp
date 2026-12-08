@@ -41,11 +41,13 @@ class ScheduleError(Exception):
 # Conflicts
 # --------------------------------------------------------------------------
 def find_conflicts(db, start, end, room_id=None, faculty_id=None, exclude_session=None,
-                   campus=None):
+                   campus=None, course_id=None):
     """Return human-readable reasons why [start, end) cannot be booked."""
     s, e = fmt(start), fmt(end)
     problems = []
     excl = exclude_session or -1
+    if course_id is not None:
+        problems += student_clashes(db, course_id, start, end, campus, exclude_session)
     if room_id is not None:
         for r in db.execute(
             """SELECT c.code, s.start, s.end FROM class_sessions s JOIN courses c ON c.id=s.course_id
@@ -69,6 +71,33 @@ def find_conflicts(db, start, end, room_id=None, faculty_id=None, exclude_sessio
     for h in holidays_on(db, start.date(), campus):
         problems.append(f"{start.date().isoformat()} is a holiday: {h['title']}")
     return problems
+
+
+def student_clashes(db, course_id, start, end, campus=None, exclude_session=None):
+    """Classes of *other* courses at the same campus that overlap [start, end) and share
+    at least one enrolled student with course_id. Overlapping classes whose students
+    don't overlap are fine; parallel sections of the same course are not checked."""
+    q = """SELECT s.id, c.code, r.name AS room, s.start, s.end,
+                  COUNT(DISTINCT e2.student_id) AS shared,
+                  GROUP_CONCAT(DISTINCT st.student_no) AS student_nos
+           FROM class_sessions s
+           JOIN courses c ON c.id=s.course_id
+           JOIN rooms r ON r.id=s.room_id
+           JOIN enrollments e2 ON e2.course_id=s.course_id
+           JOIN enrollments e1 ON e1.student_id=e2.student_id AND e1.course_id=?
+           JOIN students st ON st.id=e2.student_id
+           WHERE s.status!='cancelled' AND s.id!=? AND s.course_id!=? AND s.start<? AND s.end>?"""
+    args = [course_id, exclude_session or -1, course_id, fmt(end), fmt(start)]
+    if campus:
+        q += " AND r.campus=?"
+        args.append(campus)
+    out = []
+    for r in db.execute(q + " GROUP BY s.id ORDER BY s.start", args):
+        nos = sorted((r["student_nos"] or "").split(","))
+        sample = ", ".join(nos[:5]) + (f" +{len(nos) - 5} more" if len(nos) > 5 else "")
+        out.append(f"{r['shared']} enrolled student(s) also take {r['code']} in {r['room']} "
+                   f"({r['start'][11:]}–{r['end'][11:]}): {sample}")
+    return out
 
 
 def holidays_on(db, day, campus=None):
@@ -108,7 +137,8 @@ def schedule_class(db, *, course_id, room_id, start, end, faculty_id=None, repea
             raise ScheduleError("Every requested week falls on a holiday")
     if not force:
         for s, e in planned:
-            problems = find_conflicts(db, s, e, room_id, faculty_id, campus=room["campus"])
+            problems = find_conflicts(db, s, e, room_id, faculty_id, campus=room["campus"],
+                                      course_id=course_id)
             if problems:
                 raise ScheduleError(f"{fmt(s)}: " + "; ".join(problems))
     ids = []
@@ -150,7 +180,8 @@ def reschedule_class(db, session_id, *, start, end, room_id=None, actor, reason=
     if not room:
         raise ScheduleError("Unknown room", 400)
     if not force:
-        problems = find_conflicts(db, start, end, room_id, sess["faculty_id"], session_id, room["campus"])
+        problems = find_conflicts(db, start, end, room_id, sess["faculty_id"], session_id, room["campus"],
+                                  course_id=sess["course_id"])
         if problems:
             raise ScheduleError("; ".join(problems))
     db.execute(
@@ -242,7 +273,8 @@ def calendar_feed(db, start, end, *, campuses=CAMPUSES, include=("classes", "aca
     ph = ",".join("?" * len(campuses))
     if "classes" in include:
         q = f"""SELECT s.*, c.code, c.name AS course_name, r.name AS room_name, r.campus,
-                       r.building, u.name AS faculty_name
+                       r.building, u.name AS faculty_name,
+                       (SELECT COUNT(*) FROM enrollments en WHERE en.course_id=s.course_id) AS enrolled
                 FROM class_sessions s JOIN courses c ON c.id=s.course_id
                 JOIN rooms r ON r.id=s.room_id JOIN users u ON u.id=s.faculty_id
                 WHERE s.status!='cancelled' AND s.start<? AND s.end>? AND r.campus IN ({ph})"""
@@ -264,6 +296,7 @@ def calendar_feed(db, start, end, *, campuses=CAMPUSES, include=("classes", "aca
                     "course": r["course_name"], "room": r["room_name"], "room_id": r["room_id"],
                     "building": r["building"], "campus": r["campus"], "faculty": r["faculty_name"],
                     "faculty_id": r["faculty_id"], "status": r["status"], "notes": r["notes"],
+                    "enrolled": r["enrolled"],
                     "can_edit": editable,
                 },
             })

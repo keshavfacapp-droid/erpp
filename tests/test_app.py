@@ -158,7 +158,8 @@ def test_reminders_and_auto_class_reminder(app, client):
 
 def test_import_csv_and_excel(app, client):
     login(client, "hod", "hod123")
-    for kind in ("users", "rooms", "courses", "timetable", "academic_calendar", "holidays"):
+    for kind in ("users", "rooms", "courses", "students", "enrollments", "timetable", "academic_calendar",
+                 "holidays"):
         with open(os.path.join(SAMPLES, f"{kind}.csv"), "rb") as f:
             r = client.post("/import", data={"kind": kind, "file": (f, f"{kind}.csv")},
                             content_type="multipart/form-data", follow_redirects=True)
@@ -208,3 +209,64 @@ def test_pages_render_for_each_role(client):
             assert client.get(path).status_code == 200, (u, path)
         assert client.get("/import").status_code == (200 if u in ("admin", "hod") else 403)
         client.get("/logout")
+
+
+def _next_session(c, code, campus):
+    return c.execute("""SELECT s.* FROM class_sessions s JOIN courses c ON c.id=s.course_id
+                        JOIN rooms r ON r.id=s.room_id
+                        WHERE c.code=? AND c.campus=? AND s.start>? ORDER BY s.start LIMIT 1""",
+                     (code, campus, services.fmt(datetime.now() + timedelta(days=1)))).fetchone()
+
+
+def _ids(c, code, campus, room):
+    course = c.execute("SELECT id FROM courses WHERE code=? AND campus=?", (code, campus)).fetchone()[0]
+    room = c.execute("SELECT id FROM rooms WHERE name=? AND campus=?", (room, campus)).fetchone()[0]
+    return course, room
+
+
+def test_shared_students_block_parallel_classes(app, client):
+    """MUM-CS-001/002 take CS101 and BUS120, so BUS120 can't run alongside CS101."""
+    c = db(app)
+    cs101 = _next_session(c, "CS101", "Mumbai")
+    course, room = _ids(c, "BUS120", "Mumbai", "MUM-102")
+    login(client, "iyer", "faculty123")
+    r = client.post("/api/sessions", json={"course_id": course, "room_id": room,
+                                           "start": cs101["start"], "end": cs101["end"]})
+    assert r.status_code == 409
+    err = r.get_json()["error"]
+    assert "2 enrolled student(s) also take CS101" in err and "MUM-CS-001" in err
+    # Starting right after CS101 ends is fine.
+    end = services.parse_ts(cs101["end"])
+    r = client.post("/api/sessions", json={"course_id": course, "room_id": room, "start": services.fmt(end),
+                                           "end": services.fmt(end + timedelta(minutes=30))})
+    assert r.status_code == 201, r.get_json()
+    # ...but rescheduling it back onto CS101 is refused too.
+    sid = r.get_json()["created"][0]
+    r = client.put(f"/api/sessions/{sid}", json={"start": cs101["start"], "end": cs101["end"]})
+    assert r.status_code == 409 and "CS101" in r.get_json()["error"]
+
+
+def test_no_shared_students_allows_parallel_classes(app, client):
+    """Engineering students don't take CS101, so ENG150 may run in parallel in another room."""
+    c = db(app)
+    cs101 = _next_session(c, "CS101", "Mumbai")
+    course, room = _ids(c, "ENG150", "Mumbai", "MUM-Seminar")
+    login(client, "desai", "faculty123")
+    r = client.post("/api/sessions", json={"course_id": course, "room_id": room,
+                                           "start": cs101["start"], "end": cs101["end"]})
+    assert r.status_code == 201, r.get_json()
+
+
+def test_enrollment_import_creates_clash(app, client):
+    c = db(app)
+    cs101 = _next_session(c, "CS101", "Mumbai")
+    course, room = _ids(c, "ENG150", "Mumbai", "MUM-Seminar")
+    login(client, "hod", "hod123")
+    csv = b"student_no,course_code,campus\nMUM-ENG-001,CS101,Mumbai\nNOPE-1,CS101,Mumbai\n"
+    import io
+    r = client.post("/import", data={"kind": "enrollments", "file": (io.BytesIO(csv), "e.csv")},
+                    content_type="multipart/form-data")
+    assert b"1 added" in r.data and b"NOPE-1 not found" in r.data
+    r = client.post("/api/sessions", json={"course_id": course, "room_id": room,
+                                           "start": cs101["start"], "end": cs101["end"]})
+    assert r.status_code == 409 and "1 enrolled student(s) also take CS101" in r.get_json()["error"]

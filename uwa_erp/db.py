@@ -33,6 +33,22 @@ CREATE TABLE IF NOT EXISTS courses (
     UNIQUE (code, campus)
 );
 
+CREATE TABLE IF NOT EXISTS students (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_no  TEXT UNIQUE NOT NULL,
+    name        TEXT NOT NULL,
+    campus      TEXT NOT NULL CHECK (campus IN ('Mumbai','Chennai')),
+    email       TEXT,
+    program     TEXT
+);
+
+CREATE TABLE IF NOT EXISTS enrollments (
+    student_id  INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    course_id   INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    PRIMARY KEY (student_id, course_id)
+);
+CREATE INDEX IF NOT EXISTS ix_enroll_course ON enrollments(course_id);
+
 -- One row per class meeting (a weekly course has one row per week).
 CREATE TABLE IF NOT EXISTS class_sessions (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,

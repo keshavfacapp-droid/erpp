@@ -61,6 +61,28 @@ WEEKLY = [
     (4, 11, 120, "ENG240", "Chennai", "CHN-G01"), (4, 15, 90, "ENG150", "Chennai", "CHN-G02"),
 ]
 
+# Student cohorts: (campus, prefix, program, how many, courses). Cohorts mostly take
+# disjoint courses, so their classes may run in parallel; the "cross" students below
+# link two cohorts, so those courses must not overlap.
+COHORTS = [
+    ("Mumbai", "CS", "BSc Computer Science", 12, ["CS101", "CS210"]),
+    ("Mumbai", "BUS", "BCom Business", 12, ["BUS120", "BUS230"]),
+    ("Mumbai", "ENG", "BEng Engineering", 10, ["ENG150"]),
+    ("Chennai", "DS", "BSc Data Science", 12, ["DS101", "DS220"]),
+    ("Chennai", "ENG", "BEng Engineering", 10, ["ENG150", "ENG240"]),
+    ("Chennai", "BUS", "BCom Business", 10, ["BUS120"]),
+]
+CROSS = [("Mumbai", "CS", 1, "BUS120"), ("Mumbai", "CS", 2, "BUS120"), ("Chennai", "DS", 1, "BUS120")]
+
+FIRST = ["Aarav", "Diya", "Ishaan", "Ananya", "Kabir", "Meera", "Rohan", "Saanvi", "Vivaan", "Anika",
+         "Arjun", "Kavya", "Aditya", "Priya", "Karthik", "Nila"]
+LAST = ["Sharma", "Iyer", "Patel", "Reddy", "Nair", "Gupta", "Menon", "Joshi", "Rao", "Khan"]
+
+
+def student_no(campus, prefix, i):
+    return f"{campus[:3].upper()}-{prefix}-{i:03d}"
+
+
 # Fixed-date public holidays (sample – check against the institute's official list).
 HOLIDAYS = [
     ("Christmas", "12-25", "All"), ("New Year's Day", "01-01", "All"), ("Republic Day", "01-26", "All"),
@@ -88,6 +110,20 @@ def seed(conn, weeks=6):
         course_id[(code, campus)] = conn.execute(
             "INSERT INTO courses(code, name, campus, faculty_id) VALUES (?,?,?,?)",
             (code, name, campus, uid[fac])).lastrowid
+
+    n = 0
+    for campus, prefix, program, count, courses in COHORTS:
+        for i in range(1, count + 1):
+            name = f"{FIRST[n % len(FIRST)]} {LAST[(n * 3) % len(LAST)]}"
+            n += 1
+            sid = conn.execute("INSERT INTO students(student_no, name, campus, program) VALUES (?,?,?,?)",
+                               (student_no(campus, prefix, i), name, campus, program)).lastrowid
+            for code in courses:
+                conn.execute("INSERT INTO enrollments VALUES (?,?)", (sid, course_id[(code, campus)]))
+    for campus, prefix, i, code in CROSS:
+        sid = conn.execute("SELECT id FROM students WHERE student_no=?",
+                           (student_no(campus, prefix, i),)).fetchone()[0]
+        conn.execute("INSERT INTO enrollments VALUES (?,?)", (sid, course_id[(code, campus)]))
 
     today = date.today()
     for year in (today.year, today.year + 1):
@@ -130,7 +166,8 @@ def seed(conn, weeks=6):
         for code, campus, room in (("CS210", "Mumbai", "MUM-Seminar"), ("DS101", "Chennai", "CHN-Seminar")):
             cid = course_id[(code, campus)]
             fid = conn.execute("SELECT faculty_id FROM courses WHERE id=?", (cid,)).fetchone()[0]
-            if not services.find_conflicts(conn, s, e, room_id[(room, campus)], fid):
+            if not services.find_conflicts(conn, s, e, room_id[(room, campus)], fid, campus=campus,
+                                           course_id=cid):
                 conn.execute("INSERT INTO class_sessions(course_id, room_id, faculty_id, start, end, notes) "
                              "VALUES (?,?,?,?,?,'Extra tutorial')",
                              (cid, room_id[(room, campus)], fid, services.fmt(s), services.fmt(e)))

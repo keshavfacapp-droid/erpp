@@ -95,7 +95,7 @@
       eventDidMount: (info) => {
         const p = info.event.extendedProps;
         if (p.kind === 'class') {
-          info.el.title = `${p.code} – ${p.course}\nRoom: ${p.room}${p.building ? ', ' + p.building : ''} (${p.campus})\nFaculty: ${p.faculty}${p.status === 'rescheduled' ? '\n(rescheduled)' : ''}`;
+          info.el.title = `${p.code} – ${p.course}\nRoom: ${p.room}${p.building ? ', ' + p.building : ''} (${p.campus})\nFaculty: ${p.faculty}\nEnrolled students: ${p.enrolled}${p.status === 'rescheduled' ? '\n(rescheduled)' : ''}`;
         } else if (p.description) {
           info.el.title = p.description;
         }
@@ -136,7 +136,7 @@
     if (p.kind === 'class') {
       html = `<h3 style="color:var(--${p.campus.toLowerCase()})">${esc(p.code)} – ${esc(p.course)}</h3>
         <p><b>Room:</b> ${esc(p.room)}${p.building ? ', ' + esc(p.building) : ''} (${esc(p.campus)} campus)<br>
-        <b>Faculty:</b> ${esc(p.faculty)}<br><b>Time:</b> ${esc(localISO(ev.start).replace('T', ' '))} – ${esc(localISO(ev.end).slice(11))}
+        <b>Faculty:</b> ${esc(p.faculty)}<br><b>Enrolled students:</b> ${esc(p.enrolled)}<br><b>Time:</b> ${esc(localISO(ev.start).replace('T', ' '))} – ${esc(localISO(ev.end).slice(11))}
         ${p.status === 'rescheduled' ? '<br><span class="pill pending">rescheduled</span>' : ''}</p>`;
       if (user.role === 'coordinator') html += `<button class="btn small" id="req-this">Request time from ${esc(p.faculty)}</button>`;
     } else if (p.kind === 'request') {

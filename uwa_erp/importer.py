@@ -14,6 +14,11 @@ TEMPLATES = {
               "Password defaults to 'changeme' for new users."),
     "rooms": (["name", "campus"], ["building", "capacity"], "campus: Mumbai | Chennai"),
     "courses": (["code", "name", "campus"], ["faculty_username"], "faculty_username must exist in users"),
+    "students": (["student_no", "name", "campus"], ["email", "program"],
+                 "campus: Mumbai | Chennai. student_no must be unique."),
+    "enrollments": (["student_no", "course_code"], ["campus"],
+                    "One row per student per course. campus defaults to the student's campus. "
+                    "Used to stop clashing classes for students taking both courses."),
     "timetable": (["course_code", "campus", "room", "date", "start_time", "end_time"],
                   ["faculty_username", "repeat_weeks", "notes"],
                   "date: YYYY-MM-DD, times: HH:MM (24h). repeat_weeks creates weekly copies."),
@@ -27,6 +32,8 @@ SAMPLE_ROWS = {
     "users": ["jdoe,Dr. Jane Doe,faculty,Mumbai,jane.doe@example.edu,Computer Science,changeme"],
     "rooms": ["MUM-201,Mumbai,Academic Block A,60"],
     "courses": ["CS201,Data Structures,Mumbai,jdoe"],
+    "students": ["24MUM0001,Aarav Sharma,Mumbai,aarav@example.edu,BSc Computer Science"],
+    "enrollments": ["24MUM0001,CS201,Mumbai"],
     "timetable": ["CS201,Mumbai,MUM-201,2027-01-11,09:00,10:30,jdoe,12,Lecture"],
     "academic_calendar": ["Semester 1 begins,2027-01-11,academic,2027-01-11,All,First day of classes"],
     "holidays": ["Republic Day,2027-01-26,2027-01-26,All,National holiday"],
@@ -217,6 +224,30 @@ def _import_timetable(db, row, actor):
                             faculty_id=fid, repeat_weeks=int(float(rep)) if rep else 1,
                             notes=_str(row.get("notes")) or None, actor=actor)
     return len(ids)
+
+
+def _import_students(db, row, actor):
+    no = _str(row["student_no"]).upper()
+    if not no:
+        raise ValueError("student_no is empty")
+    return _upsert(db, "students", ["student_no"], {
+        "student_no": no, "name": _str(row["name"]), "campus": _campus(row["campus"]),
+        "email": _str(row.get("email")) or None, "program": _str(row.get("program")) or None})
+
+
+def _import_enrollments(db, row, actor):
+    no = _str(row["student_no"]).upper()
+    st = db.execute("SELECT * FROM students WHERE student_no=?", (no,)).fetchone()
+    if not st:
+        raise ValueError(f"Student {no} not found (import students first)")
+    campus = _campus(row.get("campus")) if _str(row.get("campus")) else st["campus"]
+    code = _str(row["course_code"]).upper()
+    course = db.execute("SELECT id FROM courses WHERE code=? AND campus=?", (code, campus)).fetchone()
+    if not course:
+        raise ValueError(f"Course {code} not found at {campus}")
+    cur = db.execute("INSERT OR IGNORE INTO enrollments(student_id, course_id) VALUES (?,?)",
+                     (st["id"], course["id"]))
+    return "inserted" if cur.rowcount else "updated"
 
 
 def _calendar(db, row, type_):
